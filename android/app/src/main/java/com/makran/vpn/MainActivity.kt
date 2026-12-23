@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private var gamingStatus: TextView? = null
     private var aiFriendlyResults: LinearLayout? = null
     private var aiFriendlyStatus: TextView? = null
+    private var serverListContainer: LinearLayout? = null
+    private var serverProbeResults: List<ProbeResult> = emptyList()
+    private var selectedServerConfig: String? = null
 
     companion object {
         private const val REQUEST_VPN_PERMISSION = 7201
@@ -271,44 +274,106 @@ class MainActivity : Activity() {
         addCard("گزارش مصرف", "نمایش مصرف پس از اتصال سامانه واقعی", "▥") { show("usage") }
     }
     private fun servers() {
-        heading("انتخاب سرور", "سرورهای نمونه برای نمایش رابط کاربری هستند")
-        addCard("انتخاب خودکار", "براساس امتیاز کیفیت سرورها", "⚡") {
-            selectedServer = "انتخاب خودکار"; show("home")
-        }
-        listOf("آلمان" to "🇩🇪", "هلند" to "🇳🇱", "ترکیه" to "🇹🇷",
-            "فرانسه" to "🇫🇷", "فنلاند" to "🇫🇮").forEach { (name, flag) ->
-            addCard(name, "بدون کانفیگ فعال • سرعت نامشخص", flag) {
-                selectedServer = name; show("home")
-            }
-        }
-        button("بررسی هوشمند سرورها") { show("scan") }
+        heading("انتخاب سرور", "انتخاب خودکار بر اساس کیفیت شبکه یا انتخاب دستی")
+        addCard("سرور انتخاب‌شده", selectedServer, "🌐")
+        note("فهرست کانفیگ‌های V2Ray از منبع عمومی دریافت می‌شود. آزمون فعلی فقط زمان برقراری TCP تا میزبان و پورت را می‌سنجد؛ موفقیت Handshake یا کیفیت تونل را تضمین نمی‌کند.")
+        button("دریافت و بررسی سرورها") { loadServerDirectory() }
+        button("انتخاب خودکار بهترین سرور", false) { selectServerAutomatically() }
+        val list = vertical()
+        serverListContainer = list
+        content.addView(list, lp())
+        if (serverProbeResults.isNotEmpty()) renderServerResults(serverProbeResults)
+        else note("هنوز فهرست سرورها دریافت نشده است.")
     }
-    private fun scan() {
-        heading("انتخاب هوشمند", "فهرست لینک‌ها را وارد کن؛ هر خط یک کانفیگ")
-        note("پشتیبانی فعلی آزمون: VLESS / Trojan / SS با آدرس قابل استخراج. این تست فقط اتصال TCP است.")
-        val input = EditText(this).apply {
-            hint = "vless://...\ntrojan://..."; minLines = 6
-            setSingleLine(false); gravity = Gravity.TOP
-            background = bg(Color.WHITE); setPadding(dp(16),dp(16),dp(16),dp(16))
-            textDirection = View.TEXT_DIRECTION_LTR
-        }
-        content.addView(input, lp()); gap(15)
-        val output = text("هنوز آزمایشی انجام نشده است.", 14f, ink)
-        button("شروع بررسی") {
-            val items = input.text.toString().lines().mapNotNull(ServerRanking::parse)
-            if (items.isEmpty()) { output.text = "لینک قابل بررسی پیدا نشد."; return@button }
-            output.text = "در حال آزمایش ${items.size.coerceAtMost(30)} سرور..."
-            thread {
-                val ranking = ServerRanking.rank(items)
+
+    private fun loadServerDirectory() {
+        serverListContainer?.removeAllViews()
+        info("در حال دریافت کانفیگ‌های MCI و MTN و بررسی دسترسی سرورها...")
+        thread {
+            try {
+                val paths = listOf("mci", "mtn").flatMap { carrier ->
+                    (1..4).map { "$carrier/sub_$it.txt" }
+                }
+                val links = LinkedHashSet<String>()
+                paths.forEach { path ->
+                    val encoded = fetchAiFriendlyText(path).filterNot { it.isWhitespace() }
+                    val decoded = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                    String(decoded, Charsets.UTF_8).lineSequence()
+                        .map { it.trim() }
+                        .filter { it.startsWith("vless://", true) || it.startsWith("vmess://", true) ||
+                            it.startsWith("trojan://", true) || it.startsWith("ss://", true) }
+                        .forEach { links.add(it) }
+                }
+                val profiles = links.mapNotNull(ServerRanking::parse)
+                    .distinctBy { it.protocol + "://" + it.host + ":" + it.port }
+                if (profiles.isEmpty()) throw IllegalStateException("هیچ کانفیگ قابل بررسی پیدا نشد.")
+                val ranked = ServerRanking.rank(profiles)
                 runOnUiThread {
-                    output.text = ranking.take(10).joinToString("\n\n") { r ->
-                        r.server.name + "  •  " + (r.latencyMs?.toString() ?: "بدون پاسخ") + " ms  •  " + r.score + "/100"
-                    }
+                    serverProbeResults = ranked
+                    renderServerResults(ranked)
+                    info("بررسی تمام شد: ${profiles.size} سرور شناسایی شد.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    serverListContainer?.removeAllViews()
+                    serverListContainer?.addView(text("دریافت یا بررسی سرورها ناموفق بود: ${error.message}", 13f, muted))
                 }
             }
         }
-        content.addView(output)
     }
+
+    private fun renderServerResults(results: List<ProbeResult>) {
+        val target = serverListContainer ?: return
+        target.removeAllViews()
+        if (results.isEmpty()) {
+            target.addView(text("سرور قابل دسترسی پیدا نشد.", 14f, muted))
+            return
+        }
+        results.forEachIndexed { index, result ->
+            val card = vertical(Color.WHITE, 15)
+            val latency = result.latencyMs?.let { "$it ms" } ?: "بدون پاسخ TCP"
+            card.addView(text("${index + 1}. ${result.server.name}", 15f, ink, true))
+            card.addView(text("${result.server.protocol.uppercase()}  •  ${result.server.host}:${result.server.port}", 12f, muted))
+            card.addView(text("پینگ TCP: $latency  •  دسترسی: ${(result.successRate * 100).toInt()}٪", 12f, muted))
+            val choose = TextView(this).apply {
+                text = "انتخاب دستی این سرور"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(blue)
+                setPadding(0, dp(8), 0, dp(3))
+                setOnClickListener { selectServerManually(result.server) }
+            }
+            card.addView(choose)
+            val params = lp()
+            params.bottomMargin = dp(10)
+            target.addView(card, params)
+        }
+    }
+
+    private fun selectServerManually(server: ServerProfile) {
+        selectedServer = "دستی: ${server.name}"
+        selectedServerConfig = server.rawConfig
+        info("سرور انتخاب شد. برای اتصال واقعی هنوز باید موتور Xray به سرویس VPN متصل شود.")
+        show("home")
+    }
+
+    private fun selectServerAutomatically() {
+        if (serverProbeResults.isEmpty()) {
+            loadServerDirectory()
+            return
+        }
+        val best = serverProbeResults.firstOrNull { it.latencyMs != null && it.successRate > 0.0 }
+        if (best == null) {
+            info("هیچ سرور پاسخ‌گویی پیدا نشد؛ انتخاب خودکار انجام نشد.")
+            return
+        }
+        selectedServer = "خودکار: ${best.server.name} • ${best.latencyMs} ms"
+        selectedServerConfig = best.server.rawConfig
+        info("بهترین گزینه بر اساس آزمون TCP انتخاب شد. این انتخاب هنوز اتصال VPN را برقرار نمی‌کند.")
+        show("home")
+    }
+
+    private fun scan() { servers() }
 
     private fun gaming() {
         heading("Gaming VPN", "اتصال WireGuard با کانفیگ سرور خودت")
