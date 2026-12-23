@@ -433,8 +433,9 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
         box.addView(actionView)
-        aiFriendlyResults?.addView(box, lp())
-        gap(9)
+        val params = lp()
+        params.bottomMargin = dp(9)
+        aiFriendlyResults?.addView(box, params)
     }
 
     private fun copyAiFriendly(value: String) {
