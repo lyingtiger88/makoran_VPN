@@ -35,3 +35,14 @@
 - A detailed Persian audit and migration plan is in `MSN_GUARD_BASE_AUDIT.fa.md`.
 - Work branch: `integration/msn-guard-foundation`.
 - No upstream source has been imported yet; no live public node has been approved as a production endpoint; no APK has been built from the new base. The full source tree is ~1.1 GB and should be transferred with local Git operations on the development VM, not by creating thousands of individual GitHub API file writes.
+
+
+## User-approved integration scope (2026-12-23)
+- Preserve the existing Makoran visual identity and artistic UI assets; do not replace the Makoran design language with MSN-GUARD styling.
+- Adopt MSN-GUARD's service taxonomy and server presentation hierarchy as the information architecture, then render those categories inside Makoran's existing visual system.
+- Import the tested upstream server/node definitions and their exact connection metadata without normalizing, rewriting, or silently dropping protocol fields. Preserve source provenance and source revision for every imported endpoint.
+- Bring across the corresponding connection engines and lifecycle code required by each imported service. A server entry is not considered integrated merely because it appears in the list.
+- Preserve protocol distinctions and source groupings, including SHARD/VLESS/Trojan, WireGuard, Psiphon, Tor/bridges, WARP/MASQUE, DNS tunnel and other engines actually present in the pinned upstream revision. Do not invent support for a service absent from the source.
+- Keep externally sourced/public nodes distinguishable from infrastructure owned or operated by Makoran. Keep the upstream node refresh mechanism and health checks only after validating their source, security, and licensing implications.
+- Maintain a migration parity test: compare imported server records against the pinned upstream source byte-for-byte or field-for-field, and test each service's connect/disconnect path on Android 13 before release.
+- Current execution status: this is an approved implementation requirement, not a claim that source code or server records have already been imported. The actual code migration and device tests remain pending local Git/build work.
