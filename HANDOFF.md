@@ -25,3 +25,13 @@
 - CI build status and artifact are available from the Android Debug APK workflow.
 - A successful compile does not prove a live tunnel works; test on a device with a valid server configuration.
 - Never commit real WireGuard private keys, preshared keys or server credentials.
+
+
+## MSN-GUARD base adoption audit (2026-12-23)
+- Audited `mbm110/MSN-GUARD` master at `be66fa50d7180bbcd933d5862e1ab0330b1b4b82` as the intended technical foundation.
+- Decision: adopt its Android VPN lifecycle, TUN stack, native engines, transport integrations, health checks, profiles, MTU probing, split routing and CI architecture while preserving Makoran's own brand and product identity.
+- Audited external node sources: SHARD mirrors public VLESS/Trojan configs from `patterniha/Free-Configs`; these are not owned or guaranteed production servers. WARP, Tor and Psiphon are external infrastructures, not Makoran-owned servers.
+- Licensing gate: MSN-GUARD root and Aether are AGPL-3.0; Aether branding is not licensed for reuse. AnyTLS is quarantined because its vendored upstream README reports no upstream LICENSE. All vendored components require an inventory of notices/licenses.
+- A detailed Persian audit and migration plan is in `MSN_GUARD_BASE_AUDIT.fa.md`.
+- Work branch: `integration/msn-guard-foundation`.
+- No upstream source has been imported yet; no live public node has been approved as a production endpoint; no APK has been built from the new base. The full source tree is ~1.1 GB and should be transferred with local Git operations on the development VM, not by creating thousands of individual GitHub API file writes.
