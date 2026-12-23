@@ -54,4 +54,13 @@
 - This is a source browser/config directory, not yet a live VPN engine integration. Xray/WARP connect actions remain unavailable until the Xray/TUN engine and common anti-leak layer are integrated and device-tested. Telegram proxy handoff is an external Telegram action, not a system-wide VPN.
 - The opaque `app/sub.txt` and `app/wireguard.txt` payloads are not imported because their encoding/encryption format and decoding procedure are undocumented. `fragment` and `udp_noise` profiles are documented for a later engine-compatibility review.
 - Never treat public WARP keys or community endpoints as private, exclusive, safe, or guaranteed online. Do not use the published sample keys for sensitive activity. Preserve upstream attribution and source revision.
-- Build/device verification is still pending; the current Android workflow runs only on pushes to `main` or manual dispatch. The protected `main` branch has not been changed.
+- Android Debug APK CI has been enabled for `main` and `integration/**`; the previous run `51340305963` completed successfully. A newer build for the server-selection changes is tracked separately below. The protected `main` branch has not been changed.
+
+
+## Automatic and manual server selection (2026-12-23)
+- The Servers screen now downloads the eight public MCI/MTN V2Ray subscription feeds from MahsaFreeConfig on demand, decodes Base64 subscriptions in memory, and extracts VLESS, VMess, Trojan, and Shadowsocks endpoints.
+- The app probes up to 60 unique endpoints with three TCP connection attempts per endpoint, records median TCP connect latency and reachability ratio, and ranks reachable servers.
+- Auto mode chooses the highest-ranked reachable endpoint. Manual mode displays the ranked list and lets the user explicitly select a server.
+- This is endpoint reachability/TCP-latency ranking only. It does not verify V2Ray authentication, TLS/reality handshake, proxy usability, throughput, packet loss under load, or tunnel health.
+- The chosen config remains in app memory as a selection candidate. The existing app home Connect action is still not wired to an Xray/TUN engine, so selecting a server does not establish a VPN tunnel. Do not label this feature as live VPN failover or claim protection until Xray/TUN, connection-state monitoring, and anti-leak behavior are implemented and tested.
+- Latest implementation commit: `845630598d1ef8dc596d4d6790312df0c120c57b`. Latest Android CI run: `51341129888` (status must be checked before release).
