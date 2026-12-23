@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private var pendingWireGuardConfig: String? = null
     private var gamingConfigInput: EditText? = null
     private var gamingStatus: TextView? = null
+    private var aiFriendlyResults: LinearLayout? = null
+    private var aiFriendlyStatus: TextView? = null
 
     companion object {
         private const val REQUEST_VPN_PERMISSION = 7201
@@ -205,6 +207,7 @@ class MainActivity : Activity() {
             "home" -> home()
             "servers" -> servers()
             "gaming" -> gaming()
+            "ai_friendly" -> aiFriendly()
             "scan" -> scan()
             "results" -> results()
             "plans" -> plans()
@@ -263,6 +266,7 @@ class MainActivity : Activity() {
         addCard("Gaming VPN با WireGuard", "اتصال با فایل کانفیگ اختصاصی بازی", "🎮") { show("gaming") }
         addCard("سرور انتخابی", selectedServer + "  ←  تغییر سرور", "🌐") { show("servers") }
         addCard("انتخاب هوشمند", "اندازه‌گیری دسترسی TCP به سرورهای واردشده", "⚡") { show("scan") }
+        addCard("AI Friendly", "V2Ray، WARP و پراکسی تلگرام در یک سرویس مستقل", "✦") { show("ai_friendly") }
         addCard("اشتراک من", "فعلاً هیچ اشتراک تأییدشده‌ای ثبت نشده است.", "✧") { show("plans") }
         addCard("گزارش مصرف", "نمایش مصرف پس از اتصال سامانه واقعی", "▥") { show("usage") }
     }
@@ -388,6 +392,180 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 runOnUiThread {
                     gamingStatus?.text = "خطا هنگام قطع اتصال: ${error.message}"
+                }
+            }
+        }
+    }
+
+
+    // Independent public-configuration directory; this does not imply a live VPN engine.
+    private fun aiFriendly() {
+        heading("AI Friendly", "سرویس مستقل کانفیگ‌ها و ابزارهای ارتباطی")
+        addCard("V2Ray", "کانفیگ‌های VLESS، VMess، Trojan و Shadowsocks از فهرست‌های اپراتوری", "◈")
+        button("دریافت کانفیگ‌های V2Ray") { loadAiFriendly("v2ray") }
+        addCard("WARP", "پروفایل‌های Cloudflare WARP و Warp-on-WARP", "☁")
+        button("دریافت پروفایل‌های WARP", false) { loadAiFriendly("warp") }
+        addCard("Telegram Proxy", "پراکسی‌های MTProto و لینک‌های اتصال تلگرام", "✈")
+        button("دریافت پراکسی‌های تلگرام", false) { loadAiFriendly("telegram") }
+        val status = text("برای دریافت اطلاعات، یکی از دسته‌ها را انتخاب کن.", 13f, muted)
+        aiFriendlyStatus = status
+        content.addView(status)
+        gap(8)
+        val results = vertical()
+        aiFriendlyResults = results
+        content.addView(results, lp())
+        note("این منابع عمومی و شخص ثالث هستند. نمایش کانفیگ به معنی سالم‌بودن، امن‌بودن یا آنلاین‌بودن آن نیست.")
+    }
+
+    private fun aiFriendlyCard(title: String, subtitle: String, actionText: String, action: () -> Unit) {
+        val box = vertical(Color.WHITE, 15)
+        box.addView(text(title, 15f, ink, true))
+        val detail = text(subtitle, 12f, muted)
+        detail.setPadding(0, dp(5), 0, dp(8))
+        box.addView(detail)
+        val actionView = TextView(this).apply {
+            text = actionText
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(blue)
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(2))
+            setOnClickListener { action() }
+        }
+        box.addView(actionView)
+        aiFriendlyResults?.addView(box, lp())
+        gap(9)
+    }
+
+    private fun copyAiFriendly(value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AI Friendly", value))
+        info("محتوا در کلیپ‌بورد کپی شد.")
+    }
+
+    private fun fetchAiFriendlyText(path: String): String {
+        val url = java.net.URL("https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/$path")
+        val connection = url.openConnection() as java.net.HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "MakoranVPN-AIFriendly/1.0")
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun loadAiFriendly(section: String) {
+        val results = aiFriendlyResults ?: return
+        results.removeAllViews()
+        aiFriendlyStatus?.text = "در حال دریافت اطلاعات از مخزن MahsaFreeConfig..."
+        thread {
+            try {
+                when (section) {
+                    "v2ray" -> {
+                        val paths = listOf("mci", "mtn").flatMap { carrier ->
+                            (1..4).map { "$carrier/sub_$it.txt" }
+                        }
+                        val links = ArrayList<String>()
+                        paths.forEach { sourcePath ->
+                            val encoded = fetchAiFriendlyText(sourcePath).filterNot { it.isWhitespace() }
+                            val decoded = String(
+                                android.util.Base64.decode(encoded, android.util.Base64.DEFAULT),
+                                Charsets.UTF_8
+                            )
+                            decoded.lineSequence().map { it.trim() }
+                                .filter { it.startsWith("vless://", true) ||
+                                    it.startsWith("vmess://", true) ||
+                                    it.startsWith("trojan://", true) ||
+                                    it.startsWith("ss://", true) }
+                                .forEach { links.add(it) }
+                        }
+                        val unique = links.distinct()
+                        runOnUiThread {
+                            results.removeAllViews()
+                            aiFriendlyStatus?.text = "${unique.size} کانفیگ از فهرست‌های MCI و MTN دریافت شد."
+                            unique.forEachIndexed { index, link ->
+                                val uri = Uri.parse(link)
+                                val protocol = (uri.scheme ?: "config").uppercase()
+                                val host = uri.host ?: "آدرس سرور"
+                                val port = if (uri.port > 0) ":${uri.port}" else ""
+                                val label = Uri.decode(uri.fragment ?: "")
+                                val subtitle = listOf(label, "$host$port").filter { it.isNotBlank() }.joinToString(" • ")
+                                aiFriendlyCard("$protocol  •  ${index + 1}", subtitle, "کپی لینک کانفیگ") {
+                                    copyAiFriendly(link)
+                                }
+                            }
+                            if (unique.isEmpty()) aiFriendlyStatus?.text = "کانفیگ معتبری در پاسخ منبع پیدا نشد."
+                        }
+                    }
+                    "warp" -> {
+                        val profiles = listOf(
+                            "WARP" to "warp/warp.json",
+                            "Warp-on-WARP" to "warp/WarpOnWarp.json"
+                        ).map { (name, path) ->
+                            val raw = fetchAiFriendlyText(path)
+                            org.json.JSONObject(raw)
+                            name to raw
+                        }
+                        runOnUiThread {
+                            results.removeAllViews()
+                            aiFriendlyStatus?.text = "۲ پروفایل WARP دریافت و از نظر JSON بررسی شد؛ موتور اتصال هنوز در مکران ادغام نشده است."
+                            profiles.forEach { (name, raw) ->
+                                aiFriendlyCard(name, "پروفایل خام Xray با WireGuard outbound", "کپی JSON پروفایل") {
+                                    copyAiFriendly(raw)
+                                }
+                            }
+                            aiFriendlyCard("محدودیت امنیتی", "این فایل‌ها شامل کلیدهای منتشرشده در مخزن عمومی هستند. آن‌ها را کلید خصوصی اختصاصی یا مناسب فعالیت حساس فرض نکن.", "متوجه شدم") { }
+                        }
+                    }
+                    "telegram" -> {
+                        val raw = fetchAiFriendlyText("telegram/index.json")
+                        val json = org.json.JSONObject(raw)
+                        val updated = json.optLong("last_updated", 0L)
+                        val groups = ArrayList<Pair<String, List<String>>>()
+                        val keys = json.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            if (key == "last_updated") continue
+                            val array = json.optJSONArray(key) ?: continue
+                            val items = ArrayList<String>()
+                            for (i in 0 until array.length()) {
+                                val link = array.optString(i)
+                                if (link.startsWith("https://t.me/proxy") || link.startsWith("tg://proxy")) items.add(link)
+                            }
+                            groups.add(key to items)
+                        }
+                        runOnUiThread {
+                            results.removeAllViews()
+                            val stamp = if (updated > 0L) {
+                                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                                    .format(java.util.Date(updated * 1000L))
+                            } else "نامشخص"
+                            aiFriendlyStatus?.text = "آخرین زمان به‌روزرسانی منبع: $stamp"
+                            groups.forEach { (group, links) ->
+                                aiFriendlyCard(group, "${links.size} پراکسی منتشرشده", "فهرست پراکسی‌ها") { }
+                                links.forEachIndexed { index, link ->
+                                    aiFriendlyCard("$group • ${index + 1}", "پراکسی MTProto", "بازکردن در تلگرام") {
+                                        try {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                                        } catch (error: Exception) {
+                                            info("برنامه‌ای برای بازکردن لینک پراکسی پیدا نشد.")
+                                        }
+                                    }
+                                }
+                            }
+                            if (groups.isEmpty()) aiFriendlyStatus?.text = "پراکسی‌ای در پاسخ منبع پیدا نشد."
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    aiFriendlyStatus?.text = "دریافت اطلاعات ناموفق بود: ${error.message ?: "خطای نامشخص"}"
+                    results.removeAllViews()
                 }
             }
         }
