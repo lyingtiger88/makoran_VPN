@@ -286,7 +286,7 @@ class MainActivity : Activity() {
         else note("هنوز فهرست سرورها دریافت نشده است.")
     }
 
-    private fun loadServerDirectory() {
+    private fun loadServerDirectory(autoSelectAfterProbe: Boolean = false) {
         serverListContainer?.removeAllViews()
         info("در حال دریافت کانفیگ‌های MCI و MTN و بررسی دسترسی سرورها...")
         thread {
@@ -312,6 +312,7 @@ class MainActivity : Activity() {
                     serverProbeResults = ranked
                     renderServerResults(ranked)
                     info("بررسی تمام شد: ${profiles.size} سرور شناسایی شد.")
+                    if (autoSelectAfterProbe) selectBestAvailableServer()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -359,9 +360,13 @@ class MainActivity : Activity() {
 
     private fun selectServerAutomatically() {
         if (serverProbeResults.isEmpty()) {
-            loadServerDirectory()
+            loadServerDirectory(autoSelectAfterProbe = true)
             return
         }
+        selectBestAvailableServer()
+    }
+
+    private fun selectBestAvailableServer() {
         val best = serverProbeResults.firstOrNull { it.latencyMs != null && it.successRate > 0.0 }
         if (best == null) {
             info("هیچ سرور پاسخ‌گویی پیدا نشد؛ انتخاب خودکار انجام نشد.")
