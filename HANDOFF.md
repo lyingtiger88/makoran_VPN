@@ -46,3 +46,12 @@
 - Keep externally sourced/public nodes distinguishable from infrastructure owned or operated by Makoran. Keep the upstream node refresh mechanism and health checks only after validating their source, security, and licensing implications.
 - Maintain a migration parity test: compare imported server records against the pinned upstream source byte-for-byte or field-for-field, and test each service's connect/disconnect path on Android 13 before release.
 - Current execution status: this is an approved implementation requirement, not a claim that source code or server records have already been imported. The actual code migration and device tests remain pending local Git/build work.
+
+
+## AI Friendly service (2026-12-23)
+- Added a separate AI Friendly entry on the Makoran home screen; it preserves Makoran's existing visual system.
+- The screen reads the public MahsaFreeConfig feeds over HTTPS on demand. V2Ray reads the four MCI and four MTN Base64 subscription files, decodes links in memory, de-duplicates them, and allows copying an individual link. Telegram reads `telegram/index.json`, displays source groups/update time, and opens MTProto links through Android's intent system. WARP reads and JSON-validates `warp/warp.json` and `warp/WarpOnWarp.json`, with explicit copy actions.
+- This is a source browser/config directory, not yet a live VPN engine integration. Xray/WARP connect actions remain unavailable until the Xray/TUN engine and common anti-leak layer are integrated and device-tested. Telegram proxy handoff is an external Telegram action, not a system-wide VPN.
+- The opaque `app/sub.txt` and `app/wireguard.txt` payloads are not imported because their encoding/encryption format and decoding procedure are undocumented. `fragment` and `udp_noise` profiles are documented for a later engine-compatibility review.
+- Never treat public WARP keys or community endpoints as private, exclusive, safe, or guaranteed online. Do not use the published sample keys for sensitive activity. Preserve upstream attribution and source revision.
+- Build/device verification is still pending; the current Android workflow runs only on pushes to `main` or manual dispatch. The protected `main` branch has not been changed.
