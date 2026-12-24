@@ -6,3 +6,6 @@ local.properties
 *.aab
 *.jks
 .env
+
+/android-legacy-0.4.0/
+**/*.pre-makoran.bak

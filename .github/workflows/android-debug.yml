@@ -1,29 +1,95 @@
-name: Android Debug APK
+name: Makoran VPN - Android Debug
+
 on:
   push:
-    branches: [main, 'integration/**']
+    branches:
+      - 'integration/**'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 90
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android components
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;26.3.11579264" \
+            "cmake;3.22.1"
+
+      - name: Setup Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          source "$HOME/.cargo/env"
+          rustup target add \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            x86_64-linux-android
+          cargo install cargo-ndk
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare build scripts
+        run: |
+          chmod +x gradlew
+          chmod +x core/build-android.sh
+
+      - name: Build HEV
+        run: |
+          set -e
+          NDK="$ANDROID_HOME/ndk/26.3.11579264"
+          $NDK/ndk-build \
+            -C app/src/main/cpp/hev \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=Android.mk \
+            NDK_APPLICATION_MK=Application.mk \
+            -j"$(nproc)"
+
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            src="app/src/main/cpp/hev/libs/$abi/libhev-socks5-tunnel.so"
+            dst="app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so"
+            if [ -f "$src" ]; then
+              mkdir -p "app/src/main/jniLibs/$abi"
+              cp "$src" "$dst"
+            else
+              echo "Missing HEV library for $abi"
+              exit 1
+            fi
+          done
+
+      - name: Build Debug APK
+        run: |
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            :app:assembleDebug
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: '8.9'
-      - name: Build debug APK
-        working-directory: android
-        run: gradle --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MakranVPN-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: MakoranVPN-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
